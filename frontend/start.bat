@@ -1,0 +1,6 @@
+@echo off
+echo Instalando dependencias do Frontend...
+call npm install
+echo Iniciando Frontend...
+call npm run dev
+
