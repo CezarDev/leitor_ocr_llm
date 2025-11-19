@@ -70,6 +70,28 @@ npm run dev
 
 Abra: http://localhost:3000
 
+## ✅ Verificar Instalação
+
+Antes de testar, verifique se tudo está OK:
+
+```bash
+cd backend
+
+# IMPORTANTE: Ative o ambiente virtual primeiro!
+venv\Scripts\activate  # Windows
+# ou
+source venv/bin/activate  # Linux/Mac
+
+# Agora execute a verificação
+python check_all.py
+```
+
+Este script verifica Tesseract e Ollama de uma vez!
+
+⚠️ **Se aparecer erro de módulos não encontrados**, certifique-se que:
+1. O ambiente virtual está ativado
+2. As dependências estão instaladas: `pip install -r requirements.txt`
+
 ## ✅ Testar
 
 1. Tire uma foto ou use uma imagem de nota fiscal/boleto
@@ -80,12 +102,41 @@ Abra: http://localhost:3000
 ## 🐛 Problemas Comuns
 
 **Tesseract não encontrado:**
-- Edite `backend/services/ocr_service.py`
-- Descomente e ajuste o caminho do Tesseract
+
+1. Execute o script de verificação:
+   ```bash
+   cd backend
+   python check_tesseract.py
+   ```
+
+2. Configure no arquivo `backend/.env`:
+   ```env
+   TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+   ```
+
+3. Reinicie o servidor
+
+📖 **Guia completo:** Veja [SOLUCAO_TESSERACT.md](./SOLUCAO_TESSERACT.md)
 
 **Ollama não conecta:**
-- Certifique-se que Ollama está rodando
-- Execute: `ollama serve`
+
+1. Execute o script de verificação:
+   ```bash
+   cd backend
+   python check_ollama.py
+   ```
+
+2. Inicie o servidor Ollama (em terminal separado):
+   ```bash
+   ollama serve
+   ```
+
+3. Verifique se o modelo está instalado:
+   ```bash
+   ollama pull llama2
+   ```
+
+📖 **Guia completo:** Veja [SOLUCAO_OLLAMA.md](./SOLUCAO_OLLAMA.md)
 
 **Erro de CORS:**
 - Verifique se o frontend está em `http://localhost:3000`

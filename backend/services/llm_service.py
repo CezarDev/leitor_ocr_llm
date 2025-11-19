@@ -18,6 +18,27 @@ class LLMService:
         self.ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self.llm_provider = os.getenv("LLM_PROVIDER", "ollama")  # "openai" ou "ollama"
         self.model = os.getenv("LLM_MODEL", "llama2")
+        
+        # Verificar conexão com Ollama se for o provider escolhido
+        if self.llm_provider == "ollama":
+            self._verify_ollama_connection()
+    
+    def _verify_ollama_connection(self):
+        """Verifica se o Ollama está acessível"""
+        try:
+            import httpx
+            with httpx.Client(timeout=3.0) as client:
+                response = client.get(f"{self.ollama_base_url}/api/tags")
+                if response.status_code == 200:
+                    print(f"✅ Ollama conectado em {self.ollama_base_url}")
+                else:
+                    print(f"⚠️  Ollama respondeu com status {response.status_code}")
+        except httpx.ConnectError:
+            print(f"⚠️  AVISO: Não foi possível conectar ao Ollama em {self.ollama_base_url}")
+            print(f"   💡 Certifique-se que o Ollama está rodando: ollama serve")
+            print(f"   💡 Ou execute: python check_ollama.py para diagnosticar")
+        except Exception as e:
+            print(f"⚠️  Erro ao verificar Ollama: {str(e)}")
     
     async def process_text(self, text: str, document_type: str = "unknown") -> Dict:
         """
@@ -78,6 +99,27 @@ class LLMService:
             prompt = self._build_prompt(text, document_type)
             
             async with httpx.AsyncClient(timeout=60.0) as client:
+                # Verificar se o servidor está acessível
+                try:
+                    health_check = await client.get(f"{self.ollama_base_url}/api/tags", timeout=5.0)
+                    if health_check.status_code != 200:
+                        raise Exception(f"Servidor Ollama não está respondendo corretamente (status {health_check.status_code})")
+                except httpx.ConnectError:
+                    error_msg = (
+                        f"Não foi possível conectar ao Ollama em {self.ollama_base_url}. "
+                        f"Certifique-se que o Ollama está rodando (execute: ollama serve). "
+                        f"Para diagnosticar, execute: python check_ollama.py"
+                    )
+                    return {
+                        "structured_data": {
+                            "error": error_msg,
+                            "ollama_status": "offline",
+                            "suggestion": "Execute 'ollama serve' em outro terminal"
+                        },
+                        "summary": None
+                    }
+                
+                # Tentar gerar resposta
                 response = await client.post(
                     f"{self.ollama_base_url}/api/generate",
                     json={
@@ -87,14 +129,40 @@ class LLMService:
                         "options": {
                             "temperature": 0.1
                         }
-                    }
+                    },
+                    timeout=60.0
                 )
                 
                 if response.status_code != 200:
-                    raise Exception(f"Erro na API Ollama: {response.status_code}")
+                    error_data = response.text
+                    if "model" in error_data.lower() and "not found" in error_data.lower():
+                        error_msg = (
+                            f"Modelo '{self.model}' não encontrado no Ollama. "
+                            f"Execute: ollama pull {self.model}"
+                        )
+                    else:
+                        error_msg = f"Erro na API Ollama (status {response.status_code}): {error_data[:200]}"
+                    
+                    return {
+                        "structured_data": {
+                            "error": error_msg,
+                            "ollama_status": "error",
+                            "model": self.model
+                        },
+                        "summary": None
+                    }
                 
                 result = response.json()
                 result_text = result.get("response", "")
+                
+                if not result_text:
+                    return {
+                        "structured_data": {
+                            "error": "Ollama retornou resposta vazia",
+                            "ollama_status": "empty_response"
+                        },
+                        "summary": None
+                    }
             
             # Tentar parsear JSON
             try:
@@ -102,21 +170,50 @@ class LLMService:
                 if "```json" in result_text:
                     json_start = result_text.find("```json") + 7
                     json_end = result_text.find("```", json_start)
-                    json_str = result_text[json_start:json_end].strip()
-                    structured_data = json.loads(json_str)
+                    if json_end > json_start:
+                        json_str = result_text[json_start:json_end].strip()
+                        structured_data = json.loads(json_str)
+                    else:
+                        structured_data = json.loads(result_text)
+                elif result_text.strip().startswith("{") and result_text.strip().endswith("}"):
+                    structured_data = json.loads(result_text.strip())
                 else:
-                    structured_data = json.loads(result_text)
-            except:
-                structured_data = {"raw_response": result_text}
+                    # Tentar encontrar JSON no texto
+                    import re
+                    json_match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', result_text, re.DOTALL)
+                    if json_match:
+                        structured_data = json.loads(json_match.group())
+                    else:
+                        structured_data = {"raw_response": result_text, "parse_error": "Não foi possível extrair JSON válido"}
+            except json.JSONDecodeError as e:
+                structured_data = {
+                    "raw_response": result_text[:500],
+                    "parse_error": f"Erro ao parsear JSON: {str(e)}",
+                    "hint": "O modelo pode não estar retornando JSON válido. Tente um modelo diferente ou ajuste o prompt."
+                }
             
             return {
                 "structured_data": structured_data,
                 "summary": self._extract_summary(result_text)
             }
         
-        except Exception as e:
+        except httpx.TimeoutException:
             return {
-                "structured_data": {"error": str(e), "fallback": "Usando processamento básico"},
+                "structured_data": {
+                    "error": f"Timeout ao processar com Ollama (modelo: {self.model}). O modelo pode estar muito lento ou o servidor sobrecarregado.",
+                    "ollama_status": "timeout",
+                    "suggestion": "Tente novamente ou use um modelo menor"
+                },
+                "summary": None
+            }
+        except Exception as e:
+            error_msg = str(e)
+            return {
+                "structured_data": {
+                    "error": f"Erro ao processar com Ollama: {error_msg}",
+                    "ollama_status": "error",
+                    "suggestion": "Execute 'python check_ollama.py' para diagnosticar o problema"
+                },
                 "summary": None
             }
     

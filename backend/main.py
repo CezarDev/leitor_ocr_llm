@@ -51,7 +51,73 @@ async def root():
 
 @app.get("/health")
 async def health():
+    """Health check básico"""
     return {"status": "healthy"}
+
+
+@app.get("/api/health/detailed")
+async def health_detailed():
+    """Health check detalhado incluindo Ollama e Tesseract"""
+    health_status = {
+        "status": "healthy",
+        "services": {}
+    }
+    
+    # Verificar Tesseract
+    try:
+        import pytesseract
+        version = pytesseract.get_tesseract_version()
+        health_status["services"]["tesseract"] = {
+            "status": "ok",
+            "version": str(version)
+        }
+    except Exception as e:
+        health_status["services"]["tesseract"] = {
+            "status": "error",
+            "error": str(e)
+        }
+        health_status["status"] = "degraded"
+    
+    # Verificar Ollama
+    try:
+        import httpx
+        ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        llm_provider = os.getenv("LLM_PROVIDER", "ollama")
+        
+        if llm_provider == "ollama":
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(f"{ollama_url}/api/tags")
+                if response.status_code == 200:
+                    health_status["services"]["ollama"] = {
+                        "status": "ok",
+                        "url": ollama_url
+                    }
+                else:
+                    health_status["services"]["ollama"] = {
+                        "status": "error",
+                        "error": f"Status {response.status_code}"
+                    }
+                    health_status["status"] = "degraded"
+        else:
+            health_status["services"]["ollama"] = {
+                "status": "not_configured",
+                "provider": llm_provider
+            }
+    except httpx.ConnectError:
+        health_status["services"]["ollama"] = {
+            "status": "error",
+            "error": "Não foi possível conectar ao servidor Ollama",
+            "suggestion": "Execute 'ollama serve' ou 'python check_ollama.py'"
+        }
+        health_status["status"] = "degraded"
+    except Exception as e:
+        health_status["services"]["ollama"] = {
+            "status": "error",
+            "error": str(e)
+        }
+        health_status["status"] = "degraded"
+    
+    return health_status
 
 
 @app.post("/api/process", response_model=ProcessResponse)

@@ -208,21 +208,74 @@ curl -X POST "http://localhost:8000/api/process-batch" \
   -F "files=@doc2.jpg"
 ```
 
+## 🧪 Verificação Rápida
+
+Para verificar se tudo está configurado corretamente:
+
+```bash
+cd backend
+
+# IMPORTANTE: Ative o ambiente virtual primeiro!
+venv\Scripts\activate  # Windows
+# ou
+source venv/bin/activate  # Linux/Mac
+
+# Agora execute a verificação
+python check_all.py
+```
+
+Este script verifica Tesseract e Ollama de uma vez!
+
+⚠️ **Se aparecer erro de módulos não encontrados**, certifique-se que:
+1. O ambiente virtual está ativado
+2. As dependências estão instaladas: `pip install -r requirements.txt`
+
 ## 🐛 Troubleshooting
 
 ### Erro: Tesseract não encontrado
 
-**Windows**: Descomente e ajuste no `ocr_service.py`:
-```python
-pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
-```
+**Solução rápida:**
+
+1. **Execute o script de verificação:**
+   ```bash
+   cd backend
+   python check_tesseract.py
+   ```
+
+2. **Configure no arquivo `.env`:**
+   ```env
+   TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+   ```
+   (Ajuste o caminho conforme sua instalação)
+
+3. **Reinicie o servidor backend**
+
+📖 **Guia completo:** Veja [SOLUCAO_TESSERACT.md](./SOLUCAO_TESSERACT.md)
 
 ### Erro: Ollama não conecta
 
-Verifique se Ollama está rodando:
-```bash
-ollama serve
-```
+**Solução rápida:**
+
+1. **Execute o script de verificação:**
+   ```bash
+   cd backend
+   python check_ollama.py
+   ```
+
+2. **Inicie o servidor Ollama** (em um terminal separado):
+   ```bash
+   ollama serve
+   ```
+
+3. **Verifique se o modelo está instalado:**
+   ```bash
+   ollama list
+   ollama pull llama2  # Se não estiver instalado
+   ```
+
+4. **Reinicie o servidor backend**
+
+📖 **Guia completo:** Veja [SOLUCAO_OLLAMA.md](./SOLUCAO_OLLAMA.md)
 
 ### Baixa qualidade de OCR
 
